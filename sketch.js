@@ -12,6 +12,78 @@ function loadDeckFont(){
  document.fonts.add(face);
  face.load().catch(error=>console.warn('Eurostile unavailable',error));
 }
+// Keep the brand, car names and voice names in the original display face.
+const zhFontStack='"Microsoft JhengHei","Microsoft JhengHei UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif';
+let zhUI=false;
+const zhLabels={
+ 'DRAG TO PLAY':'按住鼠标左键，拖动画线','RELEASE TO LOOP    /    1–4 SELECT CAR':'松开后，赛车会沿着轨迹循环演奏',
+ 'PAUSED':'已暂停','SPACE   /   RESUME':'按空格键继续播放','VOLUME':'音量',
+ 'GESTURE':'切换到手势模式','CAM OFF':'关闭摄像头','ERASE':'擦除','MIXER':'混音台','● REC':'● 录制','■ STOP':'■ 停止','CLEAR':'清空',
+ 'NOS':'倍速','NOS  ▰▰▰':'短时倍速 ▰▰▰','READY':'就绪','Saving…':'保存中…',
+ 'GESTURE   /   DRIVING GUIDE':'手势模式操作指南','SELECT CAR':'选择赛车','DRAW PATH':'绘制轨迹',
+ 'LEFT HAND  /  1–4 FINGERS':'左手伸出 1–4 根手指','RIGHT HAND  /  PINCH + MOVE':'右手拇指和食指捏合后移动',
+ 'RELEASE TO LOOP':'松开手指，循环演奏','HOLD FOR 0.4 S':'保持 0.4 秒','LEFT SELECTS  /  RIGHT DRAWS':'左手选车，右手画线','SKIP':'跳过',
+ 'Previous car':'上一辆赛车','Next car':'下一辆赛车','Play / pause · Space':'播放或暂停 · 空格键',
+ 'Channel mixer · M':'混音台 · M','Record MP4':'录制 MP4','Clear all four loops':'清空全部轨迹','Double speed · N':'短时倍速 · N',
+ 'Volume · drag up or scroll':'拖动或滚动鼠标滚轮调节音量','Tempo · groove · key · guitar · T':'速度、节奏、调性与音色 · T',
+ 'Hand tracking · G':'切换鼠标与手势模式 · G','Erase selected loop · Delete':'擦除当前赛车轨迹 · Delete',
+ 'Replay gesture tutorial':'重看手势教程','Skip tutorial · Esc':'跳过教程 · Esc',
+ 'Camera blocked · allow camera in Chrome and macOS settings':'请在浏览器和系统设置中允许访问摄像头',
+ 'Camera not found · connect a camera':'未找到摄像头，请连接摄像头','Camera busy or unavailable · close other camera apps and retry':'摄像头不可用，请关闭占用摄像头的应用后重试',
+ 'Camera format unsupported · select another camera':'摄像头格式不支持，请更换摄像头','Camera disconnected':'摄像头已断开',
+ 'Camera needs HTTPS or localhost':'请通过 HTTPS 或本机地址打开页面','Camera disabled in this embed · open the sketch directly':'请直接打开网页以使用摄像头',
+ 'Waiting for camera access…':'请允许使用摄像头…','Loading hand tracking…':'正在加载手势识别…','Loading CPU hand tracking…':'正在加载备用手势识别…',
+ 'Starting hand tracking…':'正在启动手势识别…','Hand model could not load · check network and retry GESTURE':'手势识别加载失败，请检查网络后重试',
+ 'CPU tracking stopped · retry GESTURE':'手势识别已停止，请重新进入手势模式','Gesture input stopped · retry GESTURE':'手势输入已停止，请重新进入手势模式',
+ 'Groove':'节奏','Lead':'主音','Root':'根音','Scale':'音阶','Camera opacity':'摄像头画面不透明度','Tempo':'速度',
+ 'Auto · per stroke':'每次画线自动切换','Set Drift tempo · 125 BPM':'设置漂移速度 · 125 BPM','Done':'完成',
+ 'Drums':'鼓组','Engine':'引擎','Gear Shift':'换挡','Drift':'漂移','Synth':'合成器','ON':'开','OFF':'关','SOLO':'独奏','ALL ON':'全部开启','ALL OFF':'全部关闭','DONE':'完成',
+ 'Minor pentatonic':'小调五声音阶','Major pentatonic':'大调五声音阶','Natural minor':'自然小调','Major':'大调','Harmonic minor':'和声小调',
+ 'Dorian':'多利亚','Phrygian':'弗里几亚','Phrygian dominant':'弗里几亚属音阶','Lydian':'利底亚','Mixolydian':'混合利底亚',
+ 'Minor blues':'小调布鲁斯','Hirajoshi':'平调子','Whole tone':'全音音阶',
+ 'Preparing MP4…':'正在准备录制…','Recording · 1080p MP4':'录制中 · 1080p MP4','Finishing MP4…':'正在生成 MP4…','MP4 ready':'MP4 已就绪',
+ 'MP4 recording requires WebCodecs. Try Chrome.':'录制需要支持 WebCodecs 的浏览器，请尝试 Chrome。',
+ 'Recording canceled. Resume and try again.':'录制已取消，请恢复播放后重试。','Could not start recording.':'无法开始录制。','Save MP4':'保存 MP4'
+};
+function deckText(value){
+ if(!zhUI||typeof value!=='string')return value;
+ if(value.startsWith('Camera failed to start'))return '摄像头启动失败';
+ if(value.startsWith('■ Stop '))return value.replace('Stop','停止');
+ if(value.startsWith('Recording failed'))return '录制失败，请重试';
+ return zhLabels[value]??value;
+}
+function languageKey(x,y,h){
+ key01('language',zhUI?'EN':'中文',x,y,Math.max(42,h*1.9),h,false,zhUI?'English · L':'切换到中文 · L');
+}
+function installLanguage(){
+ const englishLabel=pad.getAttribute('aria-label');
+ const texts=[];
+ for(const el of document.querySelectorAll('#rl label,#rl option,#rl button,#mixRL b,#mixRL button,#recordRL a')){
+  for(const node of el.childNodes)if(node.nodeType===3&&zhLabels[node.data])texts.push([node,node.data]);
+ }
+ function apply(){
+  const lang=zhUI?'zh-CN':'en';
+  document.documentElement.lang=lang;
+  pad.setAttribute('aria-label',zhUI?'The Turbo Tune。拖动画线，松开循环演奏。数字键 1 至 4 选车，空格暂停，G 切换手势，M 混音，T 调音，N 倍速，L 切换语言。':englishLabel+' L switches language.');
+  for(const [node,en] of texts)node.data=deckText(en);
+  for(const ch of stripsRL){
+   ch.toggle.textContent=deckText(ch.toggle.getAttribute('aria-pressed')==='true'?'ON':'OFF');
+   ch.toggle.setAttribute('aria-label',deckText(ch.name));
+   ch.solo.setAttribute('aria-label',zhUI?deckText(ch.name)+'独奏':'Solo '+ch.name);
+  }
+  pad.title='';
+ }
+ let saved;
+ try{saved=localStorage.getItem('turboTune.language')}catch{}
+ zhUI=saved?saved==='zh':/^zh/i.test(navigator.language);
+ apply();
+ toggleDeckLanguage=()=>{
+  zhUI=!zhUI;apply();
+  try{localStorage.setItem('turboTune.language',zhUI?'zh':'en')}catch{}
+ };
+}
+let toggleDeckLanguage;
+
 function setup(){
  loadDeckFont();
  document.title='The Turbo Tune';
@@ -32,11 +104,12 @@ function setup(){
  if(/^[1-4]$/.test(e.key))selected=Number(e.key)-1;
  if(e.code==='Space'){e.preventDefault();toggleRun()}
  if(e.key==='Backspace'||e.key==='Delete'){e.preventDefault();tracks[selected]=null}
+ if(e.code==='KeyL')toggleDeckLanguage();
  if(e.code==='KeyG')changeCamera();
  if(e.code==='KeyM')panel01('mixRL');
  if(e.code==='KeyT')panel01('rl');
  if(e.key==='Escape'){finishGuide(handUI.session);closePanels()}
- });controlsRL();mixerRL();recordControlsRL();installDeck();
+ });controlsRL();mixerRL();recordControlsRL();installDeck();installLanguage();
 }
 function windowResized(){
  const s=handUI.session;
@@ -286,6 +359,9 @@ function installDeck(){
   font-family: "Deck Eurostile", "Eurostile BQ", Arial, sans-serif !important;
   font-style: normal !important;
   font-weight: 400 !important;
+ }
+ html[lang="zh-CN"] :is(#rl,#mixRL,#recordRL),html[lang="zh-CN"] :is(#rl,#mixRL,#recordRL) * {
+  font-family:${zhFontStack} !important;
  }`;
  document.head.append(css);
  frameRate(45);pad.tabIndex=0;pad.setAttribute('aria-label','The Turbo Tune. Drag to play, release to loop. 1–4 select car. Space pauses. M mixer, T tuning, G gesture, N boost. Delete removes a loop.');
@@ -407,7 +483,7 @@ function panel01(id){
  const obj=byId01(id),was=obj.open;closePanels();obj.open=!was;
 }
 function zoneAt(x,y){return zones.find(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)}
-function zone(id,x,y,w,h,title){zones.push({id,x,y,w,h,title})}
+function zone(id,x,y,w,h,title){zones.push({id,x,y,w,h,title:deckText(title)})}
 function deckMove(e){
  const r=zoneAt(e.clientX,e.clientY);
  hot=r?.id||'';
@@ -427,6 +503,7 @@ function moveDial(e){
 }
 function deckPress(e){
  let r=zoneAt(e.clientX,e.clientY),id=r?.id;
+ if(id==='language'){toggleDeckLanguage();return true}
  if(id==='guideHelp'){replayGuide(handUI.session);return true}
  if(id==='guideSkip'){finishGuide(handUI.session);return true}
  if(!r)return guideBlocks(handUI.session)||!onScreen01(e);
@@ -456,11 +533,13 @@ function steel01(y,h,colors){
 function type01(str,x,y,h,col,align='center',limit=width){
  const g=ctx;
  g.save();
- g.font=h+'px "Deck Eurostile","Eurostile BQ",Arial,sans-serif';
+ str=deckText(str);
+ const chinese=/[一-鿿]/.test(str);
+ g.font=h+'px '+(chinese?zhFontStack:'"Deck Eurostile","Eurostile BQ",Arial,sans-serif');
  g.textAlign=align;
  g.textBaseline='alphabetic';
  g.fillStyle=col;
- if('letterSpacing' in g) g.letterSpacing=(-0.03*h)+'px';
+ if('letterSpacing' in g) g.letterSpacing=((chinese?.02:-.03)*h)+'px';
  const metrics=g.measureText(str);
  const center=(metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent)/2;
  g.fillText(str,x,y+center,limit);
@@ -469,6 +548,7 @@ function type01(str,x,y,h,col,align='center',limit=width){
 function key01(id,txt,x,y,w,h,on,title){
  const g=ctx,lit=hot===id||on,r=h*.48;
  zone(id,x,y,w,h,title);
+ if(zhUI&&id==='camera'&&w<96)txt=txt==='GESTURE'?'手势模式':'关摄像头';
  g.save();
  box01(x+1,y,w-2,h,r,steel01(y,h,['#1d1d1d','#747474','#eee']),'#303030');
  box01(x+2.5,y+1.4,w-5,h-3.2,r,steel01(y,h,lit?['#343434','#555','#252525','#414141']:['#fff','#ededed','#d8d8d8','#ababab','#e5e5e5']),'#737373');
@@ -484,7 +564,7 @@ function key01(id,txt,x,y,w,h,on,title){
   }
  }else{
   if(id==='rec'&&on)g.fillStyle='#ff4242';
-  type01(txt,x+w/2,y+h*.51,h*(id==='guideHelp'?.65:.462),id==='rec'&&on?'#ff7474':col,'center',w*.84);
+  type01(txt,x+w/2,y+h*.51,h*(id==='guideHelp'?.65:zhUI||id==='language'?.5:.462),id==='rec'&&on?'#ff7474':col,'center',w*.84);
  }
  g.restore();
 }
@@ -667,9 +747,14 @@ function handHeader01(s){
   const size=Math.max(24,h);
   key01('guideHelp','?',left+bw+4,by+h-size,size,size,false,'Replay gesture tutorial');
  }
+ languageKey(width-left-bw-Math.max(42,h*1.9)-5,by,h);
  key01('erase','ERASE',width-left-bw,by,bw,h,false,'Erase selected loop · Delete');
  const status=(s.hands||0)+(s.hands===1?' HAND  /  ':' HANDS  /  ')+(ride?.id===-7?'DRAW':s.pos?'PINCH':'SHOW RIGHT HAND');
  if(handUI.msg)type01(handUI.msg,width*.5,top*.58,14,'#fff','center',width*.73);
+ else if(!guideBlocks(s)&&zhUI){
+  const tip=ride?.id===-7?'正在绘制':s.pos?'右手捏合画线':s.hands?'请伸出右手':width<800?'请把手放到镜头前':'未检测到手，请把手放到镜头前';
+  type01(tip,width-left,by-13,Math.min(13,Math.max(10,top*.025)),'#252525','right',Math.min(width*.24,196));
+ }
  else if(!guideBlocks(s))type01(width<610?(s.pos?'PINCH':'SHOW RIGHT HAND'):status,width-left,by-13,Math.min(11.7,top*.025),'#252525','right',Math.min(width*.24,bw*1.6));
  if(recorderRL)type01(recordButtonRL.textContent,width*.5,field.y+20,14,'#ffb1ca','center',width*.21);
 }
@@ -691,6 +776,7 @@ function headline01(active,p,fast){
  nameGT();
  const bh=Math.min(32,Math.max(21,top*.047)),bw=Math.min(118,width*.177),by=field.end-bh-6;
  key01('camera','GESTURE',width*.026,by,bw,bh,false,'Hand tracking · G');
+ languageKey(width*.974-bw*.78-Math.max(42,bh*1.9)-5,by,bh);
  key01('erase','ERASE',width*.974-bw*.78,by,bw*.78,bh,hot==='erase','Erase selected loop · Delete');
  if(recorderRL)type01(recordButtonRL.textContent,width*.5,field.y+20,14,'#ffb1ca','center',width*.21);
  if(handUI.msg)type01(handUI.msg,width*.5,by-12,13,'#ffe578','center',width*.91);
@@ -765,7 +851,7 @@ function display01(u,active,q){
   type01(bpmRL+' BPM ▾',left+span*.5,mid,fs,'#ffffff','center',span*.92);
  }else{
  type01(bpmRL+' BPM',left+span*.112,mid,fs,hot==='tune'?'#ffffff':'#ffffff','center',span*.2);
- type01(byId01('rl').querySelector('summary').textContent.split(' · ')[1].split(' ▾')[0].replace(' pent','').toUpperCase()+' ▾',left+span*.32,mid,fs*.9,'#eeeeee','center',span*.19);
+ type01(zhUI?keysRL[tonicRL]+' '+['小调','大调','自然小调','大调','和声小调','多利亚','弗里几亚','弗里几亚属','利底亚','混合利底亚','布鲁斯','平调子','全音'][Object.values(modesRL).indexOf(stepsRL)]+' ▾':byId01('rl').querySelector('summary').textContent.split(' · ')[1].split(' ▾')[0].replace(' pent','').toUpperCase()+' ▾',left+span*.32,mid,fs*.9,'#eeeeee','center',span*.19);
  const stepW=span*.405/32;
  for(let i=0;i<32;i++){
   g.save();g.translate(left+span*.435+i*stepW,mid);g.transform(1,0,-.22,1,0,0);
@@ -825,7 +911,7 @@ function draw(){
  if(!field)return;
  const camera01=handUI.session;
  if(field.gesture!==!!camera01)makeRoad();
- const hint01=handUI.msg||(camera01?.ready?('Hand tracking active · '+(camera01.cpu?'CPU':'WebGL')+' · '+(camera01.hands||0)+' hands'):'Gesture off');
+ const hint01=deckText(handUI.msg)||(zhUI?(camera01?'右手绘画，左手选车':'手势模式已关闭'):(camera01?.ready?('Hand tracking active · '+(camera01.cpu?'CPU':'WebGL')+' · '+(camera01.hands||0)+' hands'):'Gesture off'));
  if(pad.getAttribute('aria-description')!==hint01)pad.setAttribute('aria-description',hint01);
  const g=ctx,now=ac?.currentTime||0,q=(now-loopStart)/tickSec||0,u=(playPos(q)/32%1+1)%1;
  const active=tracks.some(Boolean),fast=active&&q>=boostAt&&q<boostAt+32;
@@ -845,10 +931,10 @@ function draw(){
  });
  if(!s)headline01(active,cars[selected],fast);
  if((!active&&!ride&&!s)||paused){
-  const y=field.top*.62,h=Math.min(31,width*.042,field.h*.08);
+  const y=field.top*(zhUI?.56:.62),h=Math.min(zhUI?29:31,width*(zhUI?.055:.042),field.h*.08);
   g.save();g.shadowBlur=12;g.shadowColor='#000';
   type01(paused?'PAUSED':'DRAG TO PLAY',width/2,y,h,'#fff','center',width*.8,true);
-  type01(paused?'SPACE   /   RESUME':'RELEASE TO LOOP    /    1–4 SELECT CAR',width/2,y+h,Math.max(10,h*.46),'#d4d4d4','center',width*.72);g.restore();
+  type01(paused?'SPACE   /   RESUME':'RELEASE TO LOOP    /    1–4 SELECT CAR',width/2,y+h*(zhUI?1.18:1),Math.max(10,h*(zhUI?.58:.46)),'#d4d4d4','center',width*.72);g.restore();
  }
  cars.forEach((p,i)=>{if(p){const live=ride?.i===i,path=live?ride.path:tracks[i];const route01=path.curve||path;trails(i,route01,live?route01.length-1:p.index)}});
  cars.forEach((p,i)=>{if(p)car(i,p)});
@@ -1331,7 +1417,7 @@ function mixerRL(){
  const panel=boxRL.querySelector('section'),caption=boxRL.querySelector('summary');
  function syncMix(){
  stripsRL.forEach((ch,i)=>{
- let on=audibleRL(i);ch.toggle.textContent=on?'ON':'OFF';ch.toggle.setAttribute('aria-pressed',String(on));ch.solo.setAttribute('aria-pressed',String(soloRL===i));
+ let on=audibleRL(i);ch.toggle.textContent=deckText(on?'ON':'OFF');ch.toggle.setAttribute('aria-pressed',String(on));ch.solo.setAttribute('aria-pressed',String(soloRL===i));
  ch.bar.parentNode.style.opacity=on?'1':'.45';
  if(ch.node){const param=ch.node.gain,now=ac.currentTime;param.cancelAndHoldAtTime(now);param.linearRampToValueAtTime(Number(on),now+.012)}
  });
@@ -1490,7 +1576,7 @@ function panelGT(row){
 function nameGT(){
  let q=ac?(ac.currentTime-loopStart)/tickSec:0;
  let patch=q>=boostAt&&q<boostAt+32?4:tracks[1]?.patch??(modeGT<0?nextGT:modeGT);
- let deckLabel=(modeGT<0?'AUTO':'LOCK')+' · NOS 07 REV · '+(bankGT[0]&&bankGT[1]?'SAMPLES':bankGT.failed?'PLUCK':'LOADING');
+ let deckLabel=zhUI?(modeGT<0?'自动':'锁定')+' · 倍速 07 REV · '+(bankGT[0]&&bankGT[1]?'采样':bankGT.failed?'拨弦':'加载中'):(modeGT<0?'AUTO':'LOCK')+' · NOS 07 REV · '+(bankGT[0]&&bankGT[1]?'SAMPLES':bankGT.failed?'PLUCK':'LOADING');
  if(infoGT&&infoGT.textContent!==deckLabel)infoGT.textContent=deckLabel;
  return patchesGT[patch];
 }
@@ -1565,7 +1651,7 @@ async function toggleRecordingRL() {
     return;
   }
   recordButtonRL.disabled = true;
-  recordStatusRL.textContent = 'Preparing MP4…';
+  recordStatusRL.textContent = deckText('Preparing MP4…');
   try {
     if (!window.VideoEncoder || !window.AudioEncoder) throw Error('MP4 recording requires WebCodecs. Try Chrome.');
     boot();
@@ -1577,10 +1663,10 @@ async function toggleRecordingRL() {
       return;
     }
     recordButtonRL.setAttribute('aria-pressed', 'true');
-    recordStatusRL.textContent = 'Recording · 1080p MP4';
+    recordStatusRL.textContent = deckText('Recording · 1080p MP4');
     recorderRL.begin();
   } catch (error) {
-    recordStatusRL.textContent = error.message || 'Could not start recording.';
+    recordStatusRL.textContent = deckText(error.message || 'Could not start recording.');
   } finally {
     if (!recorderRL?.stopping) recordButtonRL.disabled = false;
   }
@@ -1657,7 +1743,7 @@ async function createRecorderRL() {
     recordButtonRL.textContent = '● Record';
     recordButtonRL.setAttribute('aria-pressed', 'false');
     recordButtonRL.disabled = false;
-    recordStatusRL.textContent = message;
+    recordStatusRL.textContent = deckText(message);
   }
   const fail = error => cleanup('Recording failed · ' + (error.message || 'Please retry.'));
   const video = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: fail });
@@ -1749,7 +1835,7 @@ async function createRecorderRL() {
       }
       recordButtonRL.disabled = true;
       recordButtonRL.textContent = 'Saving…';
-      recordStatusRL.textContent = 'Finishing MP4…';
+      recordStatusRL.textContent = deckText('Finishing MP4…');
       const audioDrained = new Promise(resolve => { releaseAudio = resolve; });
       try {
         encodeFrame(Math.max(pending.timestamp + 1, micros(end - origin)));
