@@ -439,9 +439,6 @@ function deckPress(e){
 
  if(id==='rec'&&!recordButtonRL.disabled)toggleRecordingRL();
  if(id==='camera')changeCamera();
- if(id==='swap'&&handUI.session?.ready){
-  const s=handUI.session;liftPen(s);s.pos=null;s.armed=false;handUI.swap=!handUI.swap;
- }
  if(id==='erase')tracks[selected]=null;
  if(id==='clear'){tracks.fill(null);boostAt=Infinity}
  if(id==='nos')fireNOS();
@@ -670,11 +667,10 @@ function handHeader01(s){
   const size=Math.max(24,h);
   key01('guideHelp','?',left+bw+4,by+h-size,size,size,false,'Replay gesture tutorial');
  }
- if(s.ready)key01('swap','SWAP L/R',left,by-h-3,bw,h,handUI.swap,'Swap hands');
  key01('erase','ERASE',width-left-bw,by,bw,h,false,'Erase selected loop · Delete');
- const status=(s.hands||0)+(s.hands===1?' HAND  /  ':' HANDS  /  ')+(ride?.id===-7?'DRAW':s.pos?'PINCH':'SHOW HAND');
+ const status=(s.hands||0)+(s.hands===1?' HAND  /  ':' HANDS  /  ')+(ride?.id===-7?'DRAW':s.pos?'PINCH':'SHOW RIGHT HAND');
  if(handUI.msg)type01(handUI.msg,width*.5,top*.58,14,'#fff','center',width*.73);
- else if(!guideBlocks(s))type01(width<610?(s.pos?'PINCH':'SHOW HAND'):status,width-left,by-13,Math.min(11.7,top*.025),'#252525','right',Math.min(width*.24,bw*1.6));
+ else if(!guideBlocks(s))type01(width<610?(s.pos?'PINCH':'SHOW RIGHT HAND'):status,width-left,by-13,Math.min(11.7,top*.025),'#252525','right',Math.min(width*.24,bw*1.6));
  if(recorderRL)type01(recordButtonRL.textContent,width*.5,field.y+20,14,'#ffb1ca','center',width*.21);
 }
 
@@ -866,7 +862,7 @@ function draw(){
 }
 
 // Two-hand input. Inference runs locally on unmirrored video.
-const handUI={session:null,model:null,msg:'',swap:false};
+const handUI={session:null,model:null,msg:''};
 async function loadDriver(){
  const cdn='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
  const api=await import(cdn+'/vision_bundle.mjs');
@@ -1039,7 +1035,7 @@ function drawGuide(s){
  g.save();g.globalAlpha=1-fade;
  const white="#fafafa",orange="#ff9b38";
  if(stack||z<.7)box01(center-230*unit,fy-21*unit,460*unit,45*unit,22*unit,"#111");
- type01('SWAP L/R  TO SWITCH HANDS',center-57*unit,fy,14*unit,'#eee','center',303*unit);
+ type01('LEFT SELECTS  /  RIGHT DRAWS',center-57*unit,fy,14*unit,'#eee','center',303*unit);
  const sx=center+114*unit;
  box01(sx,fy-16*unit,108*unit,32*unit,16*unit,hot==='guideSkip'?'#555':'#212122','#aaa');
  type01('SKIP',sx+54*unit,fy,15*unit,white);
@@ -1067,7 +1063,7 @@ function paintGuidePanel(g,left,y,z,w,h,stack){
   box01(40,cy-22,56,44,10,dark);
   label('0'+(j+1),68,cy,21,orange,48,true);
   label(j?'DRAW PATH':'SELECT CAR',cx,cy-24,25,dark,266,true);
-  label(j?'OTHER HAND  /  PINCH + MOVE':'ONE HAND  /  1–4 FINGERS',cx,cy+10,stack?17:14,dark,stack?350:276);
+  label(j?'RIGHT HAND  /  PINCH + MOVE':'LEFT HAND  /  1–4 FINGERS',cx,cy+10,stack?17:14,dark,stack?350:276);
   label(j?'RELEASE TO LOOP':'HOLD FOR 0.4 S',cx,cy+35,stack?17:14,dark,266);
  }
  if(!stack){
@@ -1117,7 +1113,9 @@ async function changeCamera(){
    width:{ideal:target01[0]},height:{ideal:target01[1]},frameRate:{ideal:30}}});
   if(!live()){stream.getTracks().forEach(track=>track.stop());return}
   s.feed.muted=true;s.feed.playsInline=true;s.feed.srcObject=stream;
-  stream.getVideoTracks()[0].onended=()=>{if(live())endCamera('Camera disconnected')};
+  const track=stream.getVideoTracks()[0];
+  s.mirror=track.getSettings?.()?.facingMode!=='environment';
+  track.onended=()=>{if(live())endCamera('Camera disconnected')};
   await s.feed.play();
  }catch(err){if(live())endCamera(cameraReason(err));return}
  if(!live())return;
@@ -1148,26 +1146,63 @@ async function changeCamera(){
     if(s.cpu){endCamera('CPU tracking stopped · retry GESTURE');return}
     useCPU01=true;handUI.model=null;
     try{s.detector.close()}catch{}
-    s.detector=null;liftPen(s);s.pos=null;s.armed=false;s.ready=false;
+    s.detector=null;clearPenRL(s);s.roles=null;s.count=0;s.ready=false;
     return begin01();
    }
    if(!live())return;
-   const pair={};
-   for(const h of hands){
-    if(h.score<.58||h.pts?.length!==21)continue;
-    const role=(h.tag==='Left')!==handUI.swap?'pen':'switcher';
-    if(!pair[role]||h.score>pair[role].score)pair[role]=h;
-   }
    const done=performance.now();
    s.expiry=s.cpu?Math.min(1400,Math.max(420,(done-stamp)*2.6+95)):280;
    if(!s.ready){s.ready=true;handUI.msg=''}
    s.hands=hands.length;
-   try{handlePair(s,pair.pen?.pts,pair.switcher?.pts,done)}
+   try{const pair=fixedHands(s,hands,done);handlePair(s,pair.pen,pair.switcher,done)}
    catch(err){console.error('Gesture input:',err);endCamera('Gesture input stopped · retry GESTURE');return}
   }
   if(live())s.raf=requestAnimationFrame(detectHands);
  }
  await begin01();
+}
+// The models expect selfie input. On raw frames "Left" is the player's right.
+// Track palms in sensor space, independent of preview mirroring and list order.
+function fixedHands(s,hands,now){
+ const roles=s.roles??={},pair={},aspect=s.feed.videoWidth/s.feed.videoHeight||1.333;
+ const dist=(a,b)=>Math.hypot((a.x-b.x)*aspect,a.y-b.y);
+ const palms=[];
+ for(const {tag,score,pts} of hands){
+  if(!(score>=.58)||!['Left','Right'].includes(tag)||pts?.length!==21||
+     !pts.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)))continue;
+  let x=0,y=0;
+  for(const j of [0,5,9,13,17]){x+=pts[j].x/5;y+=pts[j].y/5}
+  palms.push({x,y,pts,tag,size:Math.max(.045,dist(pts[0],pts[9]),dist(pts[5],pts[17]))});
+ }
+ const overlap=palms.length===2&&dist(...palms)<.55*Math.min(...palms.map(p=>p.size));
+ const drawing=ride?.id===-7;
+ for(const key of ['pen','switcher']){
+  if(roles[key]&&now-roles[key].time>s.expiry)delete roles[key];
+ }
+ const predict=t=>({x:t.x+t.vx*Math.min(90,now-t.time),y:t.y+t.vy*Math.min(90,now-t.time)});
+ const prev={...roles};
+ for(const [key,tag,other] of [['pen','Left','switcher'],['switcher','Right','pen']]){
+  const t=prev[key],alt=prev[other],matches=palms.filter(p=>p.tag===tag);
+  const p=matches.length===1&&!overlap?matches[0]:null;
+  // Pause ambiguous frames. A new palm cannot take over an active stroke.
+  if(!p||(!t&&drawing&&key==='pen')){
+   if(t?.frames<3)delete roles[key];
+   continue;
+  }
+  const d=t?dist(p,predict(t)):Infinity;
+  if(alt?.frames===3&&dist(p,predict(alt))<Math.min(d*.8,alt.size*.65)){
+   if(t?.frames<3)delete roles[key];
+   continue;
+  }
+  if(!t||d>Math.max(.10,t.size*1.15)+Math.min(.14,(now-t.time)*.001)){
+   if(t?.frames!==3)roles[key]={...p,time:now,frames:1,vx:0,vy:0};
+   continue;
+  }
+  const dt=Math.max(16,now-t.time),frames=Math.min(3,t.frames+1);
+  roles[key]={...p,time:now,frames,vx:(p.x-t.x)/dt,vy:(p.y-t.y)/dt};
+  if(frames===3)pair[key]=p.pts;
+ }
+ return pair;
 }
 function clearPenRL(s){
  liftPen(s);s.pos=hover=null;s.armed=false;pad.style.cursor='default';
@@ -1252,18 +1287,18 @@ function coverRect01(vw,vh){
  return {x,y,w,h,oval,vw,vh,sx:(vw-sw)/2,sy:(vh-sh)/2,sw,sh};
 }
 function cameraRectRL(feed){
- return coverRect01(feed.videoWidth||16,feed.videoHeight||9);
+ return {...coverRect01(feed.videoWidth||16,feed.videoHeight||9),mirror:handUI.session?.mirror!==false};
 }
 function cameraPointRL(frame,p){
- // Both detectors see the full, unmirrored sensor image. Mirror once here.
+ // Both detectors see the full, unmirrored sensor image. Match the preview transform.
  const {x,y,w,h,oval,vw,vh,sx,sy,sw,sh}=frame;
- const u=1-(p.x*vw-sx)/sw,v=(p.y*vh-sy)/sh;
+ const raw=(p.x*vw-sx)/sw,u=frame.mirror===false?raw:1-raw,v=(p.y*vh-sy)/sh;
  if(!inside01(u,v,oval))return null;
  return {x:x+u*w,y:y+v*h};
 }
 function drawFeedRL(g){let s=handUI.session;if(!s?.ready||!s.feed.videoWidth||s.feed.readyState<2||!camMix)return;
- const {x,y,w,h,sx,sy,sw,sh}=cameraRectRL(s.feed);
- g.save();g.globalAlpha=camMix;g.translate(x+w,y);g.scale(-1,1);
+ const {x,y,w,h,sx,sy,sw,sh,mirror}=cameraRectRL(s.feed);
+ g.save();g.globalAlpha=camMix;g.translate(x+(mirror?w:0),y);if(mirror)g.scale(-1,1);
  g.drawImage(s.feed,sx,sy,sw,sh,0,0,w,h);
 
  g.restore();
