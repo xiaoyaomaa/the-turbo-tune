@@ -36,7 +36,7 @@ const zhLabels={
  'Starting hand tracking…':'正在启动手势识别…','Hand model could not load · check network and retry GESTURE':'手势识别加载失败，请检查网络后重试',
  'CPU tracking stopped · retry GESTURE':'手势识别已停止，请重新进入手势模式','Gesture input stopped · retry GESTURE':'手势输入已停止，请重新进入手势模式',
  'Groove':'节奏','Lead':'主音','Root':'根音','Scale':'音阶','Camera opacity':'摄像头画面不透明度','Tempo':'速度',
- 'Auto · per stroke':'每次画线自动切换','Set Drift tempo · 125 BPM':'设置漂移速度 · 125 BPM','Done':'完成',
+ 'Auto':'自动切换','Set Drift tempo':'设置为漂移速度','Done':'完成',
  'Drums':'鼓组','Engine':'引擎','Gear Shift':'换挡','Drift':'漂移','Synth':'合成器','ON':'开','OFF':'关','SOLO':'独奏','ALL ON':'全部开启','ALL OFF':'全部关闭','DONE':'完成',
  'Minor pentatonic':'小调五声音阶','Major pentatonic':'大调五声音阶','Natural minor':'自然小调','Major':'大调','Harmonic minor':'和声小调',
  'Dorian':'多利亚','Phrygian':'弗里几亚','Phrygian dominant':'弗里几亚属音阶','Lydian':'利底亚','Mixolydian':'混合利底亚',
@@ -1389,7 +1389,7 @@ function controlsRL(){
  function tempoRL(v){let now=ac?.currentTime||0,elapsed=(now-loopStart)/tickSec;
  bpmRL=Math.max(60,Math.min(200,Math.round(v)));tickSec=15/bpmRL;lap=32*tickSec;
  loopStart=now-elapsed*tickSec;num.value=slider.value=bpmRL;refreshRL()}
- const tempoButton=document.createElement('button');tempoButton.textContent='Set Drift tempo · 125 BPM';tempoButton.style.marginBottom='12px';tempoButton.onclick=()=>tempoRL(125);slider.after(tempoButton);
+ const tempoButton=document.createElement('button');tempoButton.textContent='Set Drift tempo';tempoButton.style.marginBottom='12px';tempoButton.onclick=()=>tempoRL(125);slider.after(tempoButton);
  slider.oninput=()=>tempoRL(+slider.value);num.onchange=()=>tempoRL(+num.value||bpmRL);
  rootSel.onchange=scaleSel.onchange=refreshRL;mix.oninput=()=>{camMix=+mix.value/100;pane.querySelector('output').value=mix.value+'%'};
  pane.querySelector('section button:last-child').onclick=()=>pane.open=false;
@@ -1466,7 +1466,6 @@ function mixerRL(){
  ch.solo.onclick=()=>{soloRL=soloRL===i?-1:i;syncMix()};
  });
  const foot=document.createElement('footer');foot.innerHTML='<button>ALL ON</button><button>ALL OFF</button><button>DONE</button>';panel.append(foot);
- const listenRL=document.createElement('button');listenRL.textContent='▶ DRIFT · 125 BPM';listenRL.style='width:100%;margin-top:12px;color:#8df4dc';listenRL.onclick=()=>previewDriftRL(listenRL);panel.append(listenRL);
  Array.from(foot.children).forEach((btn,i)=>btn.onclick=()=>{if(i===2){boxRL.open=false;return}soloRL=-1;stripsRL.forEach(ch=>ch.on=i===0);syncMix()});
  boxRL.onkeydown=e=>{if(e.key==='Escape')boxRL.open=false;if(e.key===' '||e.key==='Enter')e.stopPropagation()};
  document.addEventListener('pointerdown',e=>{if(!boxRL.contains(e.target))boxRL.open=false});syncMix();
@@ -1511,7 +1510,7 @@ const driftPatternsRL=[
  ['RISE',[0,3,7,10,14]],['FALL',[0,2,5,8,11,14]],
  ['SWITCH',[0,3,6,10,13]],['ARC',[0,3,5,9,12,15]]
 ];
-let anchorRL=null,previewUntil=-1,listenIndexRL=0;
+let anchorRL=null;
 function readShapeRL(path,half){
  // Evaluate motion in time, independent of camera resolution and pointer rate.
  const points=Array.from({length:13},(_,i)=>samplePath(path,(half+i/12)/2));
@@ -1561,21 +1560,12 @@ function traceScoreRL(){
 function driftBarRL(t,k,q){
  const slot=k%16;
  if(!slot||!anchorRL||tracks.some((p,i)=>(ride?.i===i?null:p)!==anchorRL.paths[i]))anchorRL=traceScoreRL();
- if(!anchorRL||t<previewUntil)return;
+ if(!anchorRL)return;
  const j=anchorRL.hits.findIndex(h=>h.step===slot);
  if(j>=0)driftNoteRL(t,anchorRL.hits[j],j,tickSec);
 }
 function sharpTurnRL(t,p){
  if(p.skid>.72){hit(0,t,185,92,.105,.095,'triangle');hit(0,t,2600,670,.102,.16,'air');hit(2,t+.027,145,56,.065,.085,'triangle')}
-}
-function previewDriftRL(btn){
- boot();if(paused)toggleRun();let start=ac.currentTime+.04,unit=15/125;
- if(start<previewUntil)return;
- previewUntil=start+16*unit;
- const example={y:.68,skid:.8};
- let previewShape=driftPatternsRL[listenIndexRL++%driftPatternsRL.length];
- previewShape[1].forEach((stepRL,j)=>driftNoteRL(start+stepRL*unit,example,j,unit));
- btn.textContent=previewShape[0]+' · 125 BPM';setTimeout(()=>btn.textContent='▶ DRIFT · 125 BPM',1980);
 }
 function rhythmRL(t,k,q){
  let mode=genreRL,heavy=q>=boostAt&&q<boostAt+32;
@@ -1599,12 +1589,12 @@ function performanceRL(pane,tempo){
  window.addEventListener('keydown',e=>{if(!e.repeat&&!e.metaKey&&!e.ctrlKey&&e.code==='KeyN')fireNOS()});
 }
 // Supra: commit one patch per completed stroke. NOS never advances the sequence.
-const patchesGT=['03 CHORUS','04 MUTE','06 DRIVE','10 GLIDE','07 REVERSE'];
+const patchesGT=['CHORUS','MUTE','DRIVE','GLIDE'];
 let modeGT=-1,nextGT=0,bankGT=[],curveGT;
 function panelGT(row){
  const label=document.createElement('label'),sel=document.createElement('select');
  label.textContent='Lead';sel.setAttribute('aria-label','Supra Lead');label.append(sel);row.after(label);
- ['Auto · per stroke',...patchesGT.slice(0,4)].forEach((s,i)=>sel.add(new Option(s,i-1)));
+ ['Auto',...patchesGT].forEach((s,i)=>sel.add(new Option(s,i-1)));
  sel.onchange=()=>{modeGT=+sel.value;if(modeGT>=0){if(tracks[1])tracks[1].patch=modeGT;nextGT=(modeGT+1)%4}sel.blur()};
 }
 async function samplesGT(){
