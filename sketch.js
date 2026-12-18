@@ -19,12 +19,12 @@ const zhLabels={
  'DRAG TO PLAY':'按住鼠标左键，拖动画线','RELEASE TO LOOP    /    1–4 SELECT CAR':'松开后，赛车会沿着轨迹循环演奏',
  'PAUSED':'已暂停','SPACE   /   RESUME':'按空格键继续播放','VOLUME':'音量',
  'GESTURE':'切换到手势模式','CAM OFF':'关闭摄像头','ERASE':'擦除','MIXER':'混音台','● REC':'● 录制','■ STOP':'■ 停止','CLEAR':'清空',
- 'NOS':'倍速','NOS  ▰▰▰':'短时倍速 ▰▰▰','READY':'就绪','Saving…':'保存中…',
+ 'READY':'就绪','Saving…':'保存中…',
  'GESTURE   /   DRIVING GUIDE':'手势模式操作指南','SELECT CAR':'选择赛车','DRAW PATH':'绘制轨迹',
  'LEFT HAND  /  1–4 FINGERS':'左手伸出 1–4 根手指','RIGHT HAND  /  PINCH + MOVE':'右手拇指和食指捏合后移动',
  'RELEASE TO LOOP':'松开手指，循环演奏','HOLD FOR 0.4 S':'保持 0.4 秒','LEFT SELECTS  /  RIGHT DRAWS':'左手选车，右手画线','SKIP':'跳过',
  'Previous car':'上一辆赛车','Next car':'下一辆赛车','Play / pause · Space':'播放或暂停 · 空格键',
- 'Channel mixer · M':'混音台 · M','Record MP4':'录制 MP4','Clear all four loops':'清空全部轨迹','Double speed · N':'短时倍速 · N',
+ 'Channel mixer · M':'混音台 · M','Record MP4':'录制 MP4','Clear all four loops':'清空全部轨迹','Double speed · N':'NOS · N',
  'Volume · drag up or scroll':'拖动或滚动鼠标滚轮调节音量','Tempo · groove · key · guitar · T':'速度、节奏、调性与音色 · T',
  'Hand tracking · G':'切换鼠标与手势模式 · G','Erase selected loop · Delete':'擦除当前赛车轨迹 · Delete',
  'Replay gesture tutorial':'重看手势教程','Skip tutorial · Esc':'跳过教程 · Esc',
@@ -64,7 +64,7 @@ function installLanguage(){
  function apply(){
   const lang=zhUI?'zh-CN':'en';
   document.documentElement.lang=lang;
-  pad.setAttribute('aria-label',zhUI?'The Turbo Tune。拖动画线，松开循环演奏。数字键 1 至 4 选车，空格暂停，G 切换手势，M 混音，T 调音，N 倍速，L 切换语言。':englishLabel+' L switches language.');
+  pad.setAttribute('aria-label',zhUI?'The Turbo Tune。拖动画线，松开循环演奏。数字键 1 至 4 选车，空格暂停，G 切换手势，M 混音，T 调音，N NOS，L 切换语言。':englishLabel+' L switches language.');
   for(const [node,en] of texts)node.data=deckText(en);
   for(const ch of stripsRL){
    ch.toggle.textContent=deckText(ch.toggle.getAttribute('aria-pressed')==='true'?'ON':'OFF');
@@ -564,7 +564,7 @@ function key01(id,txt,x,y,w,h,on,title){
   }
  }else{
   if(id==='rec'&&on)g.fillStyle='#ff4242';
-  type01(txt,x+w/2,y+h*.51,h*(id==='guideHelp'?.65:zhUI||id==='language'?.5:.462),id==='rec'&&on?'#ff7474':col,'center',w*.84);
+  type01(txt,x+w/2,y+h*.51,h*(id==='guideHelp'?.65:(zhUI&&id!=='nos')||id==='language'?.5:.462),id==='rec'&&on?'#ff7474':col,'center',w*.84);
  }
  g.restore();
 }
@@ -931,10 +931,12 @@ function draw(){
  });
  if(!s)headline01(active,cars[selected],fast);
  if((!active&&!ride&&!s)||paused){
-  const y=field.top*(zhUI?.56:.62),h=Math.min(zhUI?29:31,width*(zhUI?.055:.042),field.h*.08);
+  const h=Math.min(zhUI?29:31,width*(zhUI?.055:.042),field.h*.08);
+  const gap=h*(zhUI?1.18:1);
+  const y=paused?field.top*(zhUI?.56:.62):field.top*.54-gap/2;
   g.save();g.shadowBlur=12;g.shadowColor='#000';
   type01(paused?'PAUSED':'DRAG TO PLAY',width/2,y,h,'#fff','center',width*.8,true);
-  type01(paused?'SPACE   /   RESUME':'RELEASE TO LOOP    /    1–4 SELECT CAR',width/2,y+h*(zhUI?1.18:1),Math.max(10,h*(zhUI?.58:.46)),'#d4d4d4','center',width*.72);g.restore();
+  type01(paused?'SPACE   /   RESUME':'RELEASE TO LOOP    /    1–4 SELECT CAR',width/2,y+gap,Math.max(10,h*(zhUI?.58:.46)),'#d4d4d4','center',width*.72);g.restore();
  }
  cars.forEach((p,i)=>{if(p){const live=ride?.i===i,path=live?ride.path:tracks[i];const route01=path.curve||path;trails(i,route01,live?route01.length-1:p.index)}});
  cars.forEach((p,i)=>{if(p)car(i,p)});
@@ -1576,7 +1578,7 @@ function panelGT(row){
 function nameGT(){
  let q=ac?(ac.currentTime-loopStart)/tickSec:0;
  let patch=q>=boostAt&&q<boostAt+32?4:tracks[1]?.patch??(modeGT<0?nextGT:modeGT);
- let deckLabel=zhUI?(modeGT<0?'自动':'锁定')+' · 倍速 07 REV · '+(bankGT[0]&&bankGT[1]?'采样':bankGT.failed?'拨弦':'加载中'):(modeGT<0?'AUTO':'LOCK')+' · NOS 07 REV · '+(bankGT[0]&&bankGT[1]?'SAMPLES':bankGT.failed?'PLUCK':'LOADING');
+ let deckLabel=zhUI?(modeGT<0?'自动':'锁定')+' · NOS 07 REV · '+(bankGT[0]&&bankGT[1]?'采样':bankGT.failed?'拨弦':'加载中'):(modeGT<0?'AUTO':'LOCK')+' · NOS 07 REV · '+(bankGT[0]&&bankGT[1]?'SAMPLES':bankGT.failed?'PLUCK':'LOADING');
  if(infoGT&&infoGT.textContent!==deckLabel)infoGT.textContent=deckLabel;
  return patchesGT[patch];
 }
