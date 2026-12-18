@@ -100,7 +100,8 @@ function setup(){
  loadGT();
  document.body.style='margin:0;overflow:hidden;background:#101010';
  pad=createCanvas(windowWidth,windowHeight).elt;syncDeckDensity();ctx=drawingContext;
- pad.style='display:block;touch-action:none;user-select:none';
+ // Keep p5's inline CSS width and height. Retina backing pixels are larger.
+ Object.assign(pad.style,{display:'block',touchAction:'none',userSelect:'none'});
  // A touch can activate Web Audio on release, after pointerdown has already run.
  for(const name of ['pointerup','touchend','click']){
   document.addEventListener(name,resumeDeckAudio,{capture:true,passive:true});
