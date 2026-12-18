@@ -757,7 +757,6 @@ function handHeader01(s){
  const {top,screen}=field,i=selected;
  const h=Math.min(32,Math.max(19,top*.048)),bw=Math.min(Math.max(74,width*.164),122);
  const left=Math.max(9,width*.021),by=top-h-Math.max(11,top*.027);
- nameGT();
  drawTurboTitle('gesture');
  const w=Math.min(width*.176,top*.32);
  sprite01(i,0,width-left-w,Math.max(6,top*.018),w,w*.417);
@@ -792,7 +791,6 @@ function headline01(active,p,fast){
  if(fast)glow01(x+w*.29,y+h*.55,w*.49,h*.37,'#ffffffa0');
  g.restore();
  drawTurboTitle('mouse');
- nameGT();
  const bh=Math.min(32,Math.max(24,top*.047)),bw=Math.min(118,Math.max(86,width*.19)),by=field.end-bh-6;
  const edge=Math.max(width*.026,field.y+4);
  key01('camera','GESTURE',edge,by,bw,bh,false,'Hand tracking · G');
@@ -1597,20 +1595,12 @@ function performanceRL(pane,tempo){
 }
 // Supra: commit one patch per completed stroke. NOS never advances the sequence.
 const patchesGT=['03 CHORUS','04 MUTE','06 DRIVE','10 GLIDE','07 REVERSE'];
-let modeGT=-1,nextGT=0,bankGT=[],infoGT,curveGT;
+let modeGT=-1,nextGT=0,bankGT=[],curveGT;
 function panelGT(row){
  const label=document.createElement('label'),sel=document.createElement('select');
  label.textContent='Lead';sel.setAttribute('aria-label','Supra Lead');label.append(sel);row.after(label);
  ['Auto · per stroke',...patchesGT.slice(0,4)].forEach((s,i)=>sel.add(new Option(s,i-1)));
- infoGT=document.createElement('div');infoGT.style='color:#8ccfc8;font:10px monospace;margin:-4px 0 15px';label.after(infoGT);
  sel.onchange=()=>{modeGT=+sel.value;if(modeGT>=0){if(tracks[1])tracks[1].patch=modeGT;nextGT=(modeGT+1)%4}sel.blur()};
-}
-function nameGT(){
- let q=ac?(ac.currentTime-loopStart)/tickSec:0;
- let patch=q>=boostAt&&q<boostAt+32?4:tracks[1]?.patch??(modeGT<0?nextGT:modeGT);
- let deckLabel=zhUI?(modeGT<0?'自动':'锁定')+' · NOS 07 REV · '+(bankGT[0]&&bankGT[1]?'采样':bankGT.failed?'拨弦':'加载中'):(modeGT<0?'AUTO':'LOCK')+' · NOS 07 REV · '+(bankGT[0]&&bankGT[1]?'SAMPLES':bankGT.failed?'PLUCK':'LOADING');
- if(infoGT&&infoGT.textContent!==deckLabel)infoGT.textContent=deckLabel;
- return patchesGT[patch];
 }
 async function samplesGT(){
  curveGT=Float32Array.from({length:2049},(_,i)=>Math.tanh((i/1024-1)*6));
