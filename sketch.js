@@ -18,7 +18,7 @@ let zhUI=false;
 const zhLabels={
  'DRAG TO PLAY':'按住鼠标左键，拖动画线','RELEASE TO LOOP    /    1–4 SELECT CAR':'松开后，赛车会沿着轨迹循环演奏',
  'PAUSED':'已暂停','SPACE   /   RESUME':'按空格键继续播放','VOLUME':'音量',
- 'GESTURE':'切换到手势模式','CAM OFF':'关闭摄像头','ERASE':'擦除','MIXER':'混音台','● REC':'● 录制','■ STOP':'■ 停止','CLEAR':'清空',
+ 'GESTURE':'手势模式','CAM OFF':'关闭摄像头','ERASE':'擦除','MIXER':'混音台','● REC':'● 录制','■ STOP':'■ 停止','CLEAR':'清空',
  'READY':'就绪','Saving…':'保存中…',
  'GESTURE   /   DRIVING GUIDE':'手势模式操作指南','SELECT CAR':'选择赛车','DRAW PATH':'绘制轨迹',
  'LEFT HAND  /  1–4 FINGERS':'左手伸出 1–4 根手指','RIGHT HAND  /  PINCH + MOVE':'右手拇指和食指捏合后移动',
@@ -84,6 +84,14 @@ function installLanguage(){
 }
 let toggleDeckLanguage;
 
+// Layout, pointer events and landmarks stay in CSS pixels. Cap the backing
+// store to keep two full-size buffers affordable on large displays.
+let deckDpr=1;
+function syncDeckDensity(){
+ const pixels=windowWidth*windowHeight;
+ deckDpr=Math.max(1,Math.min(window.devicePixelRatio||1,3,Math.sqrt(5600000/Math.max(1,pixels))));
+ if(pixelDensity()!==deckDpr)pixelDensity(deckDpr);
+}
 function setup(){
  loadDeckFont();
  document.title='The Turbo Tune';
@@ -91,7 +99,7 @@ function setup(){
  samplesGT();
  loadGT();
  document.body.style='margin:0;overflow:hidden;background:#101010';
- pad=createCanvas(windowWidth,windowHeight).elt;pixelDensity(1);ctx=drawingContext;
+ pad=createCanvas(windowWidth,windowHeight).elt;syncDeckDensity();ctx=drawingContext;
  pad.style='display:block;touch-action:none;user-select:none';
  // A touch can activate Web Audio on release, after pointerdown has already run.
  for(const name of ['pointerup','touchend','click']){
@@ -114,7 +122,7 @@ function setup(){
 function windowResized(){
  const s=handUI.session;
  if(s?.pos)clearPenRL(s);
- resizeCanvas(windowWidth,windowHeight);makeRoad()
+ syncDeckDensity();resizeCanvas(windowWidth,windowHeight,true);makeRoad()
 }
 function audioBlocked(){
  return ac?.state==='suspended'||ac?.state==='interrupted';
@@ -409,8 +417,9 @@ function makeRoad(){
  field.screen={x:margin,y:margin,w:width-2*margin,h:field.h,oval:gesture,
   radius:Math.min(36,width*.044,field.h*.145)};
  document.documentElement.style.setProperty('--panel-bottom',Math.min(height*.46,dh+6)+'px');
- road=document.createElement('canvas');road.width=width;road.height=height;
+ road=document.createElement('canvas');road.width=Math.round(width*deckDpr);road.height=Math.round(height*deckDpr);
  const g=road.getContext('2d'),outerR=Math.min(width*.06,dh*.24,44);
+ g.scale(road.width/width,road.height/height);
  const plate=(x,y,w,h,r,fill,edge)=>{
   g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=fill;g.fill();
   if(edge){g.lineWidth=1;g.strokeStyle=edge;g.stroke()}
@@ -530,17 +539,24 @@ function steel01(y,h,colors){
  const gr=ctx.createLinearGradient(0,y,0,y+h);
  colors.forEach((c,i)=>gr.addColorStop(i/(colors.length-1),c));return gr;
 }
-function type01(str,x,y,h,col,align='center',limit=width){
+function type01(str,x,y,h,col,align='center',limit=width,fit=false){
  const g=ctx;
  g.save();
  str=deckText(str);
  const chinese=/[一-鿿]/.test(str);
- g.font=h+'px '+(chinese?zhFontStack:'"Deck Eurostile","Eurostile BQ",Arial,sans-serif');
+ const family=chinese?zhFontStack:'"Deck Eurostile","Eurostile BQ",Arial,sans-serif';
+ g.font=h+'px '+family;
  g.textAlign=align;
  g.textBaseline='alphabetic';
  g.fillStyle=col;
  if('letterSpacing' in g) g.letterSpacing=((chinese?.02:-.03)*h)+'px';
- const metrics=g.measureText(str);
+ let metrics=g.measureText(str);
+ // Reduce size as well as width on compact controls, reserving the bevel.
+ if(fit&&metrics.width>limit){
+  const ratio=Math.max(.69,limit/metrics.width);
+  g.font=(h*ratio)+'px '+family;
+  metrics=g.measureText(str);
+ }
  const center=(metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent)/2;
  g.fillText(str,x,y+center,limit);
  g.restore();
@@ -548,7 +564,7 @@ function type01(str,x,y,h,col,align='center',limit=width){
 function key01(id,txt,x,y,w,h,on,title){
  const g=ctx,lit=hot===id||on,r=h*.48;
  zone(id,x,y,w,h,title);
- if(zhUI&&id==='camera'&&w<96)txt=txt==='GESTURE'?'手势模式':'关摄像头';
+ if(zhUI&&txt==='CAM OFF'&&w<82)txt='关摄像头';
  g.save();
  box01(x+1,y,w-2,h,r,steel01(y,h,['#1d1d1d','#747474','#eee']),'#303030');
  box01(x+2.5,y+1.4,w-5,h-3.2,r,steel01(y,h,lit?['#343434','#555','#252525','#414141']:['#fff','#ededed','#d8d8d8','#ababab','#e5e5e5']),'#737373');
@@ -564,7 +580,9 @@ function key01(id,txt,x,y,w,h,on,title){
   }
  }else{
   if(id==='rec'&&on)g.fillStyle='#ff4242';
-  type01(txt,x+w/2,y+h*.51,h*(id==='guideHelp'?.65:(zhUI&&id!=='nos')||id==='language'?.5:.462),id==='rec'&&on?'#ff7474':col,'center',w*.84);
+  const fs=h*(id==='guideHelp'?.65:(zhUI&&id!=='nos')||id==='language'?.5:.462);
+  const inset=Math.max(5,Math.min(h*.24,w*.135));
+  type01(txt,x+w/2,y+h*.5,fs,id==='rec'&&on?'#ff7474':col,'center',w-2*inset,true);
  }
  g.restore();
 }
@@ -736,7 +754,7 @@ function drawTurboTitle(mode){
 // The camera controls occupy the silver corners outside the oval.
 function handHeader01(s){
  const {top,screen}=field,i=selected;
- const h=Math.min(32,Math.max(19,top*.048)),bw=Math.min(width*.164,122);
+ const h=Math.min(32,Math.max(19,top*.048)),bw=Math.min(Math.max(74,width*.164),122);
  const left=Math.max(9,width*.021),by=top-h-Math.max(11,top*.027);
  nameGT();
  drawTurboTitle('gesture');
@@ -774,10 +792,11 @@ function headline01(active,p,fast){
  g.restore();
  drawTurboTitle('mouse');
  nameGT();
- const bh=Math.min(32,Math.max(21,top*.047)),bw=Math.min(118,width*.177),by=field.end-bh-6;
- key01('camera','GESTURE',width*.026,by,bw,bh,false,'Hand tracking · G');
- languageKey(width*.974-bw*.78-Math.max(42,bh*1.9)-5,by,bh);
- key01('erase','ERASE',width*.974-bw*.78,by,bw*.78,bh,hot==='erase','Erase selected loop · Delete');
+ const bh=Math.min(32,Math.max(24,top*.047)),bw=Math.min(118,Math.max(86,width*.19)),by=field.end-bh-6;
+ const edge=Math.max(width*.026,field.y+4);
+ key01('camera','GESTURE',edge,by,bw,bh,false,'Hand tracking · G');
+ languageKey(width-edge-bw*.78-Math.max(42,bh*1.9)-5,by,bh);
+ key01('erase','ERASE',width-edge-bw*.78,by,bw*.78,bh,hot==='erase','Erase selected loop · Delete');
  if(recorderRL)type01(recordButtonRL.textContent,width*.5,field.y+20,14,'#ffb1ca','center',width*.21);
  if(handUI.msg)type01(handUI.msg,width*.5,by-12,13,'#ffe578','center',width*.91);
  if(pad.title&&hot&&width>=710&&!handUI.msg)type01(pad.title,width/2,by+bh/2,13,'#eee','center',width*.41);
@@ -810,9 +829,13 @@ function drawDial01(kw,dh,top){
  }
  disc(59,brushed);
  for(const rad of [54,56,58]){g.strokeStyle='#ffffff4d';g.lineWidth=.55;g.beginPath();g.arc(0,0,rad,0,7);g.stroke()}
- g.save();g.rotate(end);g.lineCap='round';g.beginPath();g.moveTo(37,0);g.lineTo(52,0);g.lineWidth=6;g.strokeStyle='#eee';g.stroke();g.lineWidth=4;g.strokeStyle='#202020';g.stroke();g.restore();
+ g.save();g.rotate(end);g.lineCap='round';g.beginPath();g.moveTo(52,0);g.lineTo(62,0);g.lineWidth=6;g.strokeStyle='#eee';g.stroke();g.lineWidth=4;g.strokeStyle='#202020';g.stroke();g.restore();
  const show=dialDrag||showVolume>performance.now()||hot==='vol';
- type01(show?Math.round(100*volume01)+'%':'VOLUME',0,76,12.3,'#f2f2f2','center',76,true);
+ // Stationary engraved legend with a small highlight on the brushed cap.
+ const label=show?Math.round(100*volume01)+'%':'VOLUME';
+ const size=show?26:zhUI?27:21;
+ type01(label,0,1.5,size,'#ffffff95','center',93);
+ type01(label,0,0,size,'#101010','center',93);
  g.restore();
 }
 
@@ -827,12 +850,12 @@ function compactCars01(u){
    g.save();g.shadowBlur=8;g.shadowColor=sel?'#ffffff33':'#ffffff36';
    box01(mid-w/2,cy-h/2,w,h,9,sel?'#535353':'#353535',sel?'#f7f7f7':'#888888');g.restore();
   }
-  const sw=Math.min(cell*(small?.86:.48),h*(small?1.63:2.5)),sh=sw*.408;
+  const sw=Math.min(cell*(small?.83:.48),h*(small?1.38:2.5)),sh=sw*.408;
   const sx=small?mid:mid-cell*.214;
   if(sel)glow01(sx,cy,sw*.62,sh*.53,'#ffffff25');
-  sprite01(i,1,sx-sw/2,cy-sh*.5-(small?h*.14:0),sw,sh);
+  sprite01(i,1,sx-sw/2,cy-sh*.5-(small?h*.16:0),sw,sh);
   const tx=small?mid:mid+cell*.234;
-  type01(name.toUpperCase(),tx,cy+(small?h*.29:-h*.13),Math.min(small?13:18,h*.34),sel?'#ffffff':'#fff','center',cell*(small?.87:.41),true);
+  type01(name.toUpperCase(),tx,cy+(small?h*.265:-h*.13),Math.min(small?13:18,h*(small?.28:.34)),sel?'#ffffff':'#fff','center',cell*(small?.78:.41),true);
   if(!small)type01('0'+(i+1)+'  /  '+roles[i],tx,cy+h*.21,Math.min(h*.24,14),sel?'#eeeeee':'#bcbcbc','center',cell*.4);
   if(tracks[i]||handUI.session?.count===i+1){
    g.fillStyle=sel?ink[i]:'#aaa';g.fillRect(mid-w*.38,cy+h*.46,w*.76*(field.gesture?1:u),2);
@@ -844,11 +867,11 @@ function display01(u,active,q){
  zone('vol',0,top,kw,dh,'Volume · drag up or scroll');
  drawDial01(kw,dh,top);
  const row=top+dh*.20,barH=dh*.30;
- const left=x0,span=area*(narrow?.28:.50);
+ const left=x0,span=narrow?Math.min(area*.243,104):area*Math.min(.5,.415+(width-710)*.00022);
  const mid=row,fs=Math.min(dh*.16,Math.max(11,span*.049));
  zone('tune',left,mid-barH/2,span*(narrow?1:.44),barH,'Tempo · groove · key · guitar · T');
  if(narrow){
-  type01(bpmRL+' BPM ▾',left+span*.5,mid,fs,'#ffffff','center',span*.92);
+  type01(bpmRL+(span<66?' ▾':' BPM ▾'),left+span*.5,mid,Math.min(13,dh*.125),'#ffffff','center',span*.82,true);
  }else{
  type01(bpmRL+' BPM',left+span*.112,mid,fs,hot==='tune'?'#ffffff':'#ffffff','center',span*.2);
  type01(zhUI?keysRL[tonicRL]+' '+['小调','大调','自然小调','大调','和声小调','多利亚','弗里几亚','弗里几亚属','利底亚','混合利底亚','布鲁斯','平调子','全音'][Object.values(modesRL).indexOf(stepsRL)]+' ▾':byId01('rl').querySelector('summary').textContent.split(' · ')[1].split(' ▾')[0].replace(' pent','').toUpperCase()+' ▾',left+span*.32,mid,fs*.9,'#eeeeee','center',span*.19);
@@ -867,7 +890,7 @@ function display01(u,active,q){
  }
  }
  let leftKey=x0+span+.006*width;
- const space=right-leftKey,bh=Math.min(dh*.263,36),pending=active&&q<boostAt&&Number.isFinite(boostAt),fast=active&&q>=boostAt&&q<boostAt+32;
+ const space=right-leftKey,bh=Math.min(dh*.263,narrow?Math.max(25,space*.103):36,36),pending=active&&q<boostAt&&Number.isFinite(boostAt),fast=active&&q>=boostAt&&q<boostAt+32;
  const playing=active&&!paused&&!audioBlocked();
  const keys=[
   ['prev','|◀',.097,false,'Previous car'],
@@ -879,7 +902,12 @@ function display01(u,active,q){
   ['nos',fast?'×2  '+Math.ceil((boostAt+32-q)/4):pending?'READY':'NOS  ▰▰▰',.254,pending||fast,'Double speed · N']
  ];
  const visibleKeys=narrow?keys.slice(3):keys;
- if(narrow)visibleKeys.unshift(['play',playing?'Ⅱ':'▶',.12,playing,'Play / pause · Space']);
+ if(narrow){
+  visibleKeys.unshift(['play',playing?'Ⅱ':'▶',.12,playing,'Play / pause · Space']);
+  // NOS has no stripes here. Give the freed space to the longer labels.
+  const weights=zhUI?[.72,1.12,1.14,.96,1]:[.70,1.16,1.09,1.18,.92];
+  visibleKeys.forEach((key,i)=>key[2]=weights[i]);
+ }
  const buttonUnit=space/visibleKeys.reduce((sum,k)=>sum+k[2],0);
  for(const [id,txt,f,on,hint] of visibleKeys){
   key01(id,narrow&&id==='nos'&&!fast&&!pending?'NOS':txt,leftKey,row-bh/2,buttonUnit*f,bh,on,hint);
@@ -915,7 +943,7 @@ function draw(){
  if(pad.getAttribute('aria-description')!==hint01)pad.setAttribute('aria-description',hint01);
  const g=ctx,now=ac?.currentTime||0,q=(now-loopStart)/tickSec||0,u=(playPos(q)/32%1+1)%1;
  const active=tracks.some(Boolean),fast=active&&q>=boostAt&&q<boostAt+32;
- zones=[];g.drawImage(road,0,0);
+ zones=[];g.drawImage(road,0,0,width,height);
  g.save();screenPath01(g);g.clip();
  drawChromeScore01(g);
  drawFeedRL(g);
@@ -1102,14 +1130,15 @@ function drawGuide(s){
  const z=Math.min(width*(stack?.92:.94)/w,(top-108*unit)/(h+36),stack?top*.84/(h+76):Math.min(top/680*1.18,Math.max(1,width/1440)));
  const left=(width-w*z)/2,y=(top-(h+36)*z)/2;
  // Composite the panel as one layer so stacked metallic fills fade uniformly.
- if(!state.panel||state.panel.width!==width||state.panel.height!==Math.ceil(top)){
+ const panelKey=[width,top,deckDpr,zhUI].join('/');
+ if(!state.panel||state.panelKey!==panelKey){
   const panel=document.createElement('canvas');
-  panel.width=width;panel.height=Math.ceil(top);
+  panel.width=Math.round(width*deckDpr);panel.height=Math.ceil(top*deckDpr);
   try{
-   ctx=panel.getContext('2d');
+   ctx=panel.getContext('2d');ctx.scale(panel.width/width,panel.height/top);
    paintGuidePanel(ctx,left,y,z,w,h,stack);
   }finally{ctx=g}
-  state.panel=panel;
+  state.panel=panel;state.panelKey=panelKey;
  }
  g.save();
  if(fade<1){
@@ -1117,7 +1146,7 @@ function drawGuide(s){
   g.fillStyle='#06070999';g.fillRect(0,0,width,top);g.restore();
  }
  g.globalAlpha=1-.8*fade;
- g.drawImage(state.panel,0,0);g.restore();
+ g.drawImage(state.panel,0,0,width,top);g.restore();
  if(fade===1)return;
  const center=width/2,fy=y+h*z+34*unit;
  g.save();g.globalAlpha=1-fade;
@@ -2005,20 +2034,20 @@ function sculpt(){
 // Orthographic depth and normal pass. Run only on angle or viewport changes.
 function project(mesh,yaw,w,h){
  const {V,I}=mesh,rad=yaw*Math.PI/180,C=Math.cos(rad),S=Math.sin(rad);
- const n=w*h,fitRatio=w/1200;
+ const n=w*h,fitRatio=Math.max(w/1200,h/675),viewH=h/fitRatio;
  const pos=new Float32Array(V.length);
  const depth=new Float32Array(n).fill(-1e5),nx=new Float32Array(n),ny=new Float32Array(n),nz=new Float32Array(n),part=new Uint8Array(n);
  // Fit just the foreground eighth note to the available score height.
  // Uniform model-space scaling preserves the head, stem, flag and their normals.
- const noteScale=Math.min(.90,.83*h/602);
+ const noteScale=Math.min(.90,.83*viewH/602);
  const vertices=new Uint8Array(V.length/7); vertices.forEach((_,n)=>{const i=n*7;
-  let X=V[i]-600,Y=V[i+1]-centerY(h),Z=V[i+2];
+  let X=V[i]-600,Y=V[i+1]-centerY(viewH),Z=V[i+2];
   if(i>=mesh.noteStart&&i<mesh.noteEnd){
    X=-225+(V[i]-395)*noteScale;
    Y=(V[i+1]-389)*noteScale;
    Z=116+(Z-116)*noteScale;
   }
-  pos[i]=(600+C*X+S*Z)*fitRatio-.5;pos[i+1]=Y*fitRatio+h/2-.5;pos[i+2]=Z*C-X*S;
+  pos[i]=w/2+(C*X+S*Z)*fitRatio-.5;pos[i+1]=Y*fitRatio+h/2-.5;pos[i+2]=Z*C-X*S;
   pos[i+3]=C*V[i+3]+S*V[i+5];pos[i+4]=V[i+4];pos[i+5]=C*V[i+5]-S*V[i+3];pos[i+6]=V[i+6];
  });
  const rows=new Uint8Array(h),cols=new Uint8Array(w); new Uint8Array(I.length/3).forEach((_,tri)=>{const j=tri*3;
@@ -2045,6 +2074,7 @@ function project(mesh,yaw,w,h){
 function studio(mesh,yaw,canvas){
  const w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d');
  const {depth,nx,ny,nz,part}=project(mesh,yaw,w,h);
+ const unit=Math.min(1200/w,675/h),midY=centerY(h*unit);
  const frame=ctx.createImageData(w,h),base=frame.data,full=w*h;
  const ids=new Int32Array(full),angles=new Uint16Array(full*4),amp=new Float32Array(full*3);
  const sat=x=>Math.min(1,Math.max(0,x)),g=x=>Math.exp(-x*x);
@@ -2056,10 +2086,10 @@ function studio(mesh,yaw,canvas){
  }
  let count=0;
  const columns=new Uint8Array(w),near=new Uint8Array(81); new Uint8Array(h).forEach((_,y)=>{
-  const Y=centerY(h)+(y+.5-h/2)*1200/w,p=2*(19+(y+.5)*481.22/h)/514.84;
+  const Y=midY+(y+.5-h/2)*unit,p=2*(19+(y+.5)*481.22/h)/514.84;
   const weight=mix*gain*(1-(p<1?96+34*p:130-31*(p-1))/255);
   columns.forEach((_,x)=>{const k=y*w+x;
-   const X=(x+.5)*1200/w,i=k*4;
+   const X=600+(x+.5-w/2)*unit,i=k*4;
    base[i+3]=255;
    const pool=g((X-885)/219)*g((Y-414)/147);
    const up=(X-.68*Y)/1230;
@@ -2116,19 +2146,21 @@ function studio(mesh,yaw,canvas){
 }
 
  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
- let mesh,canvas,context,scene,failed=false,desired=0,rebuildAt=0;
+ let mesh,canvas,context,scene,failed=false,desired=0,desiredW=0,rebuildAt=0;
  let clock=12,previous=null,next=0;
  return function drawScore(g){
   if(failed)return;
   const now=performance.now(),screen=field.screen;
-  const target=Math.max(1,Math.min(675,Math.ceil(1200*screen.h/screen.w)));
-  if(target!==desired){desired=target;rebuildAt=now+150}
+  // Spend the background pixel budget on visible notes, not the cropped sides.
+  const scale=Math.min(Math.max(1.35,deckDpr),Math.sqrt(1050000/(screen.w*screen.h)));
+  const target=Math.max(1,Math.round(screen.h*scale)),targetW=Math.max(1,Math.round(screen.w*scale));
+  if(target!==desired||targetW!==desiredW){desired=target;desiredW=targetW;rebuildAt=now+150}
   try{
-   const rebuild=!scene||(canvas.height!==desired&&now>=rebuildAt);
+   const rebuild=!scene||((canvas.height!==desired||canvas.width!==desiredW)&&now>=rebuildAt);
    if(rebuild){
     if(!mesh)mesh=sculpt();
     if(!canvas)canvas=document.createElement('canvas');
-    canvas.width=1200;canvas.height=desired;
+    canvas.width=desiredW;canvas.height=desired;
     context=canvas.getContext('2d',{alpha:false});
     scene=studio(mesh,30,canvas);
    }
