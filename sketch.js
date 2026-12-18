@@ -67,6 +67,7 @@ function installLanguage(){
   pad.setAttribute('aria-label',zhUI?'The Turbo Tune。拖动画线，松开循环演奏。数字键 1 至 4 选车，空格暂停，G 切换手势，M 混音，T 调音，N NOS，L 切换语言。':englishLabel+' L switches language.');
   for(const [node,en] of texts)node.data=deckText(en);
   for(const ch of stripsRL){
+   if(!ch.toggle)continue;
    ch.toggle.textContent=deckText(ch.toggle.getAttribute('aria-pressed')==='true'?'ON':'OFF');
    ch.toggle.setAttribute('aria-label',deckText(ch.name));
    ch.solo.setAttribute('aria-label',zhUI?deckText(ch.name)+'独奏':'Solo '+ch.name);
@@ -1434,6 +1435,7 @@ function wireRL(){
 function metersRL(){
  if(!ac||!stripsRL[0].bar?.isConnected||!stripsRL[0].bar.closest('details').open)return;
  stripsRL.forEach(ch=>{
+ if(!ch.bar)return;
  ch.meter.getFloatTimeDomainData(ch.samples);let peak=0;
  for(let j=0;j<ch.samples.length;j++)peak=Math.max(peak,Math.abs(ch.samples[j]));
  ch.bar.style.transform='scaleX('+(paused?0:Math.min(1,Math.sqrt(peak)*1.4))+')';
@@ -1447,13 +1449,16 @@ function mixerRL(){
  const panel=boxRL.querySelector('section'),caption=boxRL.querySelector('summary');
  function syncMix(){
  stripsRL.forEach((ch,i)=>{
- let on=audibleRL(i);ch.toggle.textContent=deckText(on?'ON':'OFF');ch.toggle.setAttribute('aria-pressed',String(on));ch.solo.setAttribute('aria-pressed',String(soloRL===i));
- ch.bar.parentNode.style.opacity=on?'1':'.45';
+ let on=audibleRL(i);
  if(ch.node){const param=ch.node.gain,now=ac.currentTime;param.cancelAndHoldAtTime(now);param.linearRampToValueAtTime(Number(on),now+.012)}
+ if(!ch.toggle)return;
+ ch.toggle.textContent=deckText(on?'ON':'OFF');ch.toggle.setAttribute('aria-pressed',String(on));ch.solo.setAttribute('aria-pressed',String(soloRL===i));
+ ch.bar.parentNode.style.opacity=on?'1':'.45';
  });
- caption.textContent=soloRL>=0?'MIXER · S ▾':stripsRL.every(ch=>ch.on)?'MIXER ▾':'MIXER · '+stripsRL.filter(ch=>ch.on).length+' ▾';
+ caption.textContent=soloRL>=0?'MIXER · S ▾':stripsRL.every(ch=>ch.on)?'MIXER ▾':'MIXER · '+stripsRL.filter(ch=>ch.toggle&&ch.on).length+' ▾';
  }
  stripsRL.forEach((ch,i)=>{
+ if(ch.name==='Engine')return;
  const row=document.createElement('article');row.innerHTML='<b>'+ch.name+'<i></i></b><button></button><button>SOLO</button>';panel.append(row);
  [ch.toggle,ch.solo]=row.querySelectorAll('button');ch.bar=row.querySelector('i');
  ch.toggle.setAttribute('aria-label',ch.name);ch.solo.setAttribute('aria-label','Solo '+ch.name);
